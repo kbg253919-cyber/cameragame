@@ -140,7 +140,7 @@
       <div class="relative bg-slate-950 rounded-3xl overflow-hidden shadow-2xl aspect-video border border-slate-800 flex items-center justify-center group">
         
         <!-- 웹캠 비디오 요소 (숨김) -->
-        <video id="input-video" class="hidden" playsinline></video>
+        <video id="input-video" class="hidden" playsinline muted></video>
 
         <!-- 카메라 영상 + 뼈대 + 물리기반 이모지들이 그려질 물리 캔버스 -->
         <canvas id="output-canvas" class="w-full h-full mirror object-contain bg-slate-950"></canvas>
@@ -488,13 +488,10 @@
 
     // 장난감 물리학 연산 및 렌더링 루프
     function updatePhysicsAndDraw(ctx) {
-      if (!isGameRunning) return;
-
-      // 3시 방향 정리 바구니 위치 확정
+      // 바구니 구역 그리기 (비디오 정지 상태여도 표시될 수 있도록 렌더링 유지)
       basket.x = canvasElement.width - 90;
       basket.y = canvasElement.height / 2;
 
-      // 가이드 원 영역 바구니 허드 그리기
       ctx.beginPath();
       ctx.strokeStyle = 'rgba(52, 211, 153, 0.4)';
       ctx.lineWidth = 3;
@@ -504,7 +501,6 @@
       ctx.setLineDash([]); // 다시 실선으로 전환
       ctx.closePath();
 
-      // 바구니 내부 네온 효과
       ctx.beginPath();
       const grad = ctx.createRadialGradient(basket.x, basket.y, 10, basket.x, basket.y, basket.radius);
       grad.addColorStop(0, 'rgba(16, 185, 129, 0.15)');
@@ -513,6 +509,8 @@
       ctx.arc(basket.x, basket.y, basket.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.closePath();
+
+      if (!isGameRunning) return;
 
       // 이모지들을 돌며 물리학 이동 연산 수행
       for (let i = toys.length - 1; i >= 0; i--) {
@@ -525,24 +523,19 @@
         toy.vy *= toy.damping;
 
         // 2. 화면 경계 벽 충돌 (벽에 튕겨 나옴)
-        // 왼쪽 벽
         if (toy.x - toy.radius < 0) {
           toy.x = toy.radius;
           toy.vx = -toy.vx * toy.elasticity;
         }
-        // 위쪽 벽
         if (toy.y - toy.radius < 0) {
           toy.y = toy.radius;
           toy.vy = -toy.vy * toy.elasticity;
         }
-        // 아래쪽 벽
         if (toy.y + toy.radius > canvasElement.height) {
           toy.y = canvasElement.height - toy.radius;
           toy.vy = -toy.vy * toy.elasticity;
         }
-        // 오른쪽 벽 (단, 바구니 높이 쪽이 아니면 반사 처리)
         if (toy.x + toy.radius > canvasElement.width) {
-          // 바구니 범위 바깥이면 충돌 반사
           const isAtBasketHeight = Math.abs(toy.y - basket.y) < basket.radius;
           if (!isAtBasketHeight) {
             toy.x = canvasElement.width - toy.radius;
@@ -553,11 +546,9 @@
         // 3. 바구니 골인 체킹 (이모지가 바구니에 들어갔을 때)
         const distToBasket = Math.hypot(toy.x - basket.x, toy.y - basket.y);
         if (distToBasket < basket.radius) {
-          // 빨려 들어가는 연출 가속 적용
           toy.x += (basket.x - toy.x) * 0.25;
           toy.y += (basket.y - toy.y) * 0.25;
 
-          // 완전히 바구니 코어 부근에 도달하면 이모지 제거 및 골인 처리
           if (distToBasket < 25) {
             playAudio('clean');
             toys.splice(i, 1);
@@ -565,7 +556,6 @@
             scoreTextElement.textContent = score;
             remainingCountElement.textContent = `${toys.length}개`;
             
-            // 모든 장난감이 바르게 정리되었을 때 [게임 종료 조건 충족]
             if (toys.length === 0) {
               endGame();
             }
@@ -579,7 +569,6 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         
-        // 이모지 그림자 효과 부여 (부유해 보이는 그래픽 연출)
         ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
         ctx.shadowBlur = 8;
         ctx.shadowOffsetY = 6;
@@ -593,48 +582,38 @@
     function handleBodyInteractions(poseLandmarks) {
       if (!isGameRunning || !poseLandmarks) return;
 
-      // 손목 인덱스 목록
       const jointIndices = [15, 16]; // 왼손목, 오른손목
 
       jointIndices.forEach(idx => {
         const joint = poseLandmarks[idx];
         if (joint && joint.visibility > 0.4) {
-          // 정규화 좌표 -> 픽셀 단위로 환산
           const jx = joint.x * canvasElement.width;
           const jy = joint.y * canvasElement.height;
 
-          // 신체 손목 포인트를 붉은색 타겟 원으로 그리기
           canvasCtx.beginPath();
           canvasCtx.arc(jx, jy, 14, 0, Math.PI * 2);
-          canvasCtx.fillStyle = 'rgba(239, 68, 68, 0.7)'; // 반투명 레드
+          canvasCtx.fillStyle = 'rgba(239, 68, 68, 0.7)';
           canvasCtx.strokeStyle = '#FFFFFF';
           canvasCtx.lineWidth = 3;
           canvasCtx.fill();
           canvasCtx.stroke();
           
-          // 타겟 중앙 크로스헤어 데코 그리기
           canvasCtx.moveTo(jx - 5, jy); canvasCtx.lineTo(jx + 5, jy);
           canvasCtx.moveTo(jx, jy - 5); canvasCtx.lineTo(jx, jy + 5);
           canvasCtx.stroke();
           canvasCtx.closePath();
 
-          // 모든 이모지와 손목 간의 충돌 판정
           toys.forEach(toy => {
             const dist = Math.hypot(toy.x - jx, toy.y - jy);
-            const minCheckDist = toy.radius + 18; // 충돌 범위 넓히기
+            const minCheckDist = toy.radius + 18;
 
             if (dist < minCheckDist) {
-              // 손목 방향에서 이모지 방향으로의 충돌 각도 튕김 벡터 산출
               const angle = Math.atan2(toy.y - jy, toy.x - jx);
-              
-              // [핵심 변경 사항] 플레이어 신체 움직임 역동성(motionFactor)에 비례한 강한 반발 물리력
               const pushForce = (minCheckDist - dist) * 0.4 + (2.5 * motionFactor);
 
-              // 튕겨나가는 물리 속도 전달
               toy.vx += Math.cos(angle) * pushForce;
               toy.vy += Math.sin(angle) * pushForce;
 
-              // 너무 과도한 폭발적 가속 바운딩 방지 캡핑
               const maxVelocity = 18;
               const currentVel = Math.hypot(toy.vx, toy.vy);
               if (currentVel > maxVelocity) {
@@ -642,11 +621,9 @@
                 toy.vy = (toy.vy / currentVel) * maxVelocity;
               }
 
-              // 이모지 살짝 밀림 겹침 방지 보정
               toy.x += Math.cos(angle) * 3;
               toy.y += Math.sin(angle) * 3;
 
-              // 이모지 맞물릴 때 톡톡 튀는 타격 합성음 출력
               playAudio('hit');
             }
           });
@@ -659,11 +636,9 @@
       isGameRunning = false;
       playAudio('clear');
       
-      // 모달 기록 동기화 및 가시화
       modalClearedCount.textContent = `${score}개`;
       gameClearModal.classList.remove('hidden');
 
-      // 시스템 상태 패널 갱신
       statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> 바르게 정리 완료`;
       statusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
     }
@@ -676,7 +651,8 @@
       lastFrameTime = now;
       latencyText.textContent = `${latency} ms`;
 
-      if (canvasElement.width !== results.image.width) {
+      // 실시간으로 입력 영상 프레임 크기에 맞춰 캔버스 조정
+      if (results.image && (canvasElement.width !== results.image.width || canvasElement.height !== results.image.height)) {
         canvasElement.width = results.image.width;
         canvasElement.height = results.image.height;
       }
@@ -685,18 +661,17 @@
       canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
 
       // 1. 카메라 프레임 영상 스트리밍 드로잉
-      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      if (results.image) {
+        canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+      }
 
       // 2. 신체 키포인트가 포착되었을 때의 그래픽 핸들링
       if (results.poseLandmarks) {
-        
-        // 역동적 밀기 파워 가중 배율 계산
         const currentFactor = calculateMotionSpeed(results.poseLandmarks);
 
-        // 골격 피드백 선 그리기
         if (toggleSkeleton.checked) {
           drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS, {
-            color: 'rgba(56, 189, 248, 0.8)', // 하늘색 야광
+            color: 'rgba(56, 189, 248, 0.8)',
             lineWidth: 4
           });
           drawLandmarks(canvasCtx, results.poseLandmarks, {
@@ -707,11 +682,10 @@
           });
         }
 
-        // 플레이어 손목 터치 제어 판정
         handleBodyInteractions(results.poseLandmarks);
       }
 
-      // 3. 물방울 밀쳐내기 물리 업데이트 루프 작동
+      // 3. 물체 밀쳐내기 및 바구니 렌더링 작동
       updatePhysicsAndDraw(canvasCtx);
 
       canvasCtx.restore();
@@ -730,7 +704,6 @@
           }
         });
 
-        // 뼈대 정밀 탐색도 세팅
         poseDetector.setOptions({
           modelComplexity: 1, 
           smoothLandmarks: true,
@@ -750,7 +723,7 @@
       return true;
     }
 
-    // 웹캠 하드웨어 활성화 및 비디오 연동
+    // 웹캠 활성화 및 캔버스 실시간 렌더링 동기화 개선
     async function startCamera() {
       if (!isModelLoaded) {
         const success = await initMediaPipePose();
@@ -758,6 +731,7 @@
       }
 
       try {
+        // 카메라 프레임 해상도 최적화 획득
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             width: { ideal: 640 },
@@ -768,11 +742,22 @@
         });
         
         videoElement.srcObject = stream;
-        videoElement.play();
+        
+        // [수정된 핵심 파트]: 비디오의 메타데이터가 로드되는 즉시 캔버스 크기를 강제 동기화하여 검은 화면 방지
+        videoElement.onloadedmetadata = () => {
+          canvasElement.width = videoElement.videoWidth || 640;
+          canvasElement.height = videoElement.videoHeight || 480;
+          videoElement.play();
+          
+          // 임시로 가이드 라인을 그려 검은색 공간을 채워둠
+          canvasCtx.fillStyle = "#0f172a";
+          canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+        };
 
+        // 카메라 프레임 루프 가동
         cameraInstance = new Camera(videoElement, {
           onFrame: async () => {
-            if (isCameraActive) {
+            if (isCameraActive && poseDetector) {
               await poseDetector.send({ image: videoElement });
             }
           },
@@ -797,7 +782,7 @@
         statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> 탐지 엔진 가동 중`;
         statusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
 
-        // 기본 정리 게임 첫 회 시작 자동 트리거
+        // 준비가 끝난 후 정리정돈 게임 자동 시작
         startGame();
 
       } catch (err) {
@@ -806,7 +791,7 @@
         
         let customMessage = "카메라 장치 연결을 완료할 수 없습니다. 웹 브라우저 주소창 왼쪽 자물쇠 버튼을 눌러 카메라 접근을 허용해 주시기 바랍니다.";
         if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
-          customMessage += "\n(참고: 최신 브라우저 보안 규정에 따라, 카메라 사용은 HTTPS 보안 프로토콜 주소에서만 가능합니다.)";
+          customMessage += "\n(참고: GitHub Pages 환경 등 브라우저 보안 규정에 따라, 카메라 사용은 HTTPS 보안 프로토콜 주소에서만 가능합니다.)";
         }
         showAlert("카메라 권한 오류", customMessage);
       }
